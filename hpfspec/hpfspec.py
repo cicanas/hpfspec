@@ -255,7 +255,8 @@ class HPFSpectrum(object):
         Deblaze spectrum, make available with self.f_debl
         """
         if np.isin(list(self.header.keys()),'BLAZEFL').max():
-            hdu = astropy.io.fits.open( '/discover/nobackup/cicanas/scratch/hpfspecmatch/{}'.format(self.hdu[0].header['BLAZEFL']) )
+            blaze_path = os.path.join(os.getenv('HPF_BLAZE','/storage/group/sqm107/default/HPFPipeline/APCP/NewExtractionModule'),self.hdu[0].header['BLAZEFL'])
+            hdu = astropy.io.fits.open( blaze_path )
             self.f_sci_debl = self.hdu[1].data*self.exptime/hdu[1].data
             self.f_sky_debl = self.hdu[2].data*self.exptime/hdu[2].data
         elif not np.isin(list(self.header.keys()),'EXTRMETH').max():
