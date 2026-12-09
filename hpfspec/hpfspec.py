@@ -35,7 +35,7 @@ class HPFSpectrum(object):
     path_ccf_mask = PATH_CCF_MASK
     path_wavelength_solution = PATH_WAVELENGTH
 
-    def __init__(self,filename,targetname='',deblaze=True,ccf_redshift=True,tell_err_factor=1.,sky_err_factor=1.,sky_scaling_factor=1.0, degrade_snr = None, only_orders = None):
+    def __init__(self,filename,targetname='',deblaze=True,ccf_redshift=True,tell_err_factor=1.,sky_err_factor=1.,sky_scaling_factor=1.0, degrade_snr = None):
         self.filename = filename
         self.basename = filename.split(os.sep)[-1]
         self.sky_scaling_factor = sky_scaling_factor
@@ -108,14 +108,6 @@ class HPFSpectrum(object):
             targetname = self.object
         self.target = target.Target(targetname)
         self.bjd, self.berv = self.target.calc_barycentric_velocity(self.jd_midpoint,'McDonald Observatory')
-
-        if only_orders is not None:
-            print('Keeping only specified order indices:{}'.format(only_orders))
-            self.w = self.w[np.atleast_1d(only_orders),:]
-            self.f = self.f[np.atleast_1d(only_orders),:]
-            self.e = self.e[np.atleast_1d(only_orders),:]
-            self.flat_sci = self.flat_sci[np.atleast_1d(only_orders),:]
-            self.flat_sky = self.flat_sky[np.atleast_1d(only_orders),:]
 
         print('Barycentric shifting')
         self.rv = 0.
@@ -219,7 +211,7 @@ class HPFSpectrum(object):
         rv1, rv2 = spec_help.rvabs_for_orders(w,self.f,orders,v,self.M,v2_width,plot,ax,bx,verbose,n_points)
         return rv1, rv2
 
-    def resample_order(self,ww,p=None,vsini=None,shifted=True):
+    def resample_order(self,ww,p=None,vsini=None,shifted=True,only_orders=None):
         """
         Resample order to a given grid. Useful when comparing spectra and calculating chi2
 
@@ -227,10 +219,15 @@ class HPFSpectrum(object):
             dt = 0.04/4 = 0.01 for HPF
         """
 
-        if shifted: w = self.w_shifted
-        else: w = self.w
+        if shifted:
+            w = self.w_shifted
+        else:
+            w = self.w
 
         m = (w> ww.min()-2.)&(w<ww.max()+2.)
+        if only_orders is not None:
+            m[np.logical_not(np.isin(np.arange(28),only_orders))] = False
+            m[(np.isin(np.arange(28),only_orders))] = True
         w = w[m]
         f = self.f_debl[m]
         e = self.e_debl[m]
@@ -258,7 +255,7 @@ class HPFSpectrum(object):
         Deblaze spectrum, make available with self.f_debl
         """
         if np.isin(list(self.header.keys()),'BLAZEFL').max():
-            hdu = astropy.io.fits.open( '/storage/group/sqm107/default/HPFPipeline/APCP/NewExtractionModule/{}'.format(self.hdu[0].header['BLAZEFL']) )
+            hdu = astropy.io.fits.open( '/discover/nobackup/cicanas/scratch/hpfspecmatch/{}'.format(self.hdu[0].header['BLAZEFL']) )
             self.f_sci_debl = self.hdu[1].data*self.exptime/hdu[1].data
             self.f_sky_debl = self.hdu[2].data*self.exptime/hdu[2].data
         elif not np.isin(list(self.header.keys()),'EXTRMETH').max():
@@ -296,11 +293,11 @@ class HPFSpectrum(object):
         self.w_shifted = spec_help.redshift(self.w,vo=berv,ve=rv)
         self.rv = rv
 
-    def rotbroad(self,ww,vsini,eps=0.6,plot=False):
+    def rotbroad(self,ww,vsini,eps=0.6,plot=False,only_orders=None):
         """
         Broaden with vsini
         """
-        ff, ee = self.resample_order(ww)
+        ff, ee = self.resample_order(ww,only_orders=only_orders)
         _f = rotbroad_help.broaden(ww,ff,vsini,u1=eps)
         return _f
 
